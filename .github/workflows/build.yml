@@ -1,0 +1,70 @@
+name: Build DDShop APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'latest.apk'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ddshop-mobile source
+        uses: actions/checkout@v4
+        with:
+          repository: helal-muneer/ddshop-mobile
+          ref: main
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK (arm64)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+
+      - name: Checkout releases repo
+        uses: actions/checkout@v4
+        with:
+          repository: helal-muneer/ddshop-apk
+          token: ${{ secrets.GITHUB_TOKEN }}
+          path: ddshop-apk-repo
+          ref: main
+
+      - name: Copy APK and update latest
+        run: |
+          cd ddshop-apk-repo
+          cp ../build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ddshop.apk
+          cp ../build/app/outputs/flutter-apk/app-arm64-v8a-release.apk latest.apk
+          echo "APK_SIZE=$(du -h latest.apk | cut -f1)" >> $GITHUB_ENV
+
+      - name: Commit and push
+        run: |
+          cd ddshop-apk-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ddshop.apk latest.apk
+          git diff --cached --quiet || git commit -m "📦 Update APK - $(date -u +%Y-%m-%d_%H%M)"
+          git push
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "DDShop Build #${{ github.run_number }}"
+          files: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
