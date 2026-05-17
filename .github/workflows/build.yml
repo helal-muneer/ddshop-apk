@@ -3,20 +3,23 @@ name: Build DDShop APK
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'latest.apk'
+    paths:
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    
     steps:
-      - name: Checkout ddshop-mobile source
+      - name: Checkout ddshop-mobile source (private)
         uses: actions/checkout@v4
         with:
           repository: helal-muneer/ddshop-mobile
           ref: main
+          token: ${{ secrets.PAT_TOKEN }}
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -40,31 +43,29 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: helal-muneer/ddshop-apk
-          token: ${{ secrets.GITHUB_TOKEN }}
-          path: ddshop-apk-repo
-          ref: main
+          token: ${{ secrets.PAT_TOKEN }}
+          path: release-repo
 
-      - name: Copy APK and update latest
+      - name: Copy APK and update
         run: |
-          cd ddshop-apk-repo
-          cp ../build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ddshop.apk
-          cp ../build/app/outputs/flutter-apk/app-arm64-v8a-release.apk latest.apk
-          echo "APK_SIZE=$(du -h latest.apk | cut -f1)" >> $GITHUB_ENV
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-repo/latest.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-repo/ddshop.apk
 
       - name: Commit and push
         run: |
-          cd ddshop-apk-repo
+          cd release-repo
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add ddshop.apk latest.apk
+          git add latest.apk ddshop.apk
           git diff --cached --quiet || git commit -m "📦 Update APK - $(date -u +%Y-%m-%d_%H%M)"
           git push
 
-      - name: Create Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          repository: helal-muneer/ddshop-apk
           tag_name: v1.0.${{ github.run_number }}
           name: "DDShop Build #${{ github.run_number }}"
           files: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
